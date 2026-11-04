@@ -1,0 +1,60 @@
+{
+  "source_commit": "fcef487bb82dbc58e52b5d6eb8981e39a7d6a557",
+  "ci_url": "https://github.com/jpoindexter/graphify/actions/runs/41829666501",
+  "ci_status": "success",
+  "runs": [
+    {
+      "run": "local312",
+      "tests": 10031,
+      "skipped": 15,
+      "seconds": 375.354,
+      "passed": 10016
+    },
+    {
+      "run": "linux310",
+      "tests": 10033,
+      "skipped": 18,
+      "seconds": 261.549,
+      "passed": 10015
+    },
+    {
+      "run": "linux312",
+      "tests": 10033,
+      "skipped": 18,
+      "seconds": 387.517,
+      "passed": 10015
+    },
+    {
+      "run": "linux313",
+      "tests": 10033,
+      "skipped": 18,
+      "seconds": 309.547,
+      "passed": 10015
+    },
+    {
+      "run": "linux314",
+      "tests": 10033,
+      "skipped": 18,
+      "seconds": 282.686,
+      "passed": 10015
+    },
+    {
+      "run": "macos312",
+      "tests": 10033,
+      "skipped": 27,
+      "seconds": 608.696,
+      "passed": 10006
+    },
+    {
+      "run": "windows312",
+      "tests": 10033,
+      "skipped": 104,
+      "seconds": 974.022,
+      "passed": 9929
+    }
+  ],
+  "unique_reported_case_ids_with_pass": 10216,
+  "skipped_case_ids_without_any_pass": [],
+  "expected_failures": 0,
+  "note": "Local full run precedes Windows follow-up fixes and two added regressions; final CI runs use source_commit. Distinct reported case IDs include OS-specific parameter spellings. Live service checks executed locally only."
+}
