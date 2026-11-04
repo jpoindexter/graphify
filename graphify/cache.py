@@ -379,7 +379,7 @@ def _stat_index_file(root: Path) -> Path:
 def _ensure_stat_index(root: Path, cache_root: "Path | None" = None) -> None:
     global _stat_index, _stat_index_root, _stat_index_anchor, _stat_index_dirty
     global _stat_index_atexit_registered, _stat_index_path
-    new_root = Path(cache_root if cache_root is not None else root).resolve()
+    new_root = _normalize_path(Path(cache_root if cache_root is not None else root).resolve())
     if _stat_index_root is not None:
         if _stat_index_root == new_root:
             return
@@ -411,7 +411,7 @@ def _ensure_stat_index(root: Path, cache_root: "Path | None" = None) -> None:
     # relative so a moved/cloned corpus still hits (#2199) — same load/save
     # re-anchoring the detect manifest uses.
     _stat_index_root = new_root
-    _stat_index_anchor = Path(root).resolve()
+    _stat_index_anchor = _normalize_path(Path(root).resolve())
     p = _stat_index_file(_stat_index_root)
     _stat_index_path = p
     _stat_index = {}
@@ -510,7 +510,9 @@ def _normalize_path(path: Path) -> Path:
     if sys.platform != "win32":
         return path
     s = str(path)
-    if s.startswith("\\\\?\\"):
+    if s.startswith("\\\\?\\UNC\\"):
+        s = "\\\\" + s[8:]
+    elif s.startswith("\\\\?\\"):
         s = s[4:]  # strip extended-length prefix \\?\
     return Path(os.path.normpath(s))
 
@@ -549,8 +551,8 @@ def file_hash(path: Path, root: Path = Path("."), cache_root: "Path | None" = No
     # graphify-out/cache/stat-index.json inside the analyzed source tree even when
     # the AST cache itself is redirected to CWD (#1774 completion).
     _ensure_stat_index(root_src, cache_root=cache_root)
-    resolved = src.resolve()
-    abs_key = str(_normalize_path(resolved))
+    resolved = _normalize_path(src.resolve())
+    abs_key = str(resolved)
     # The salt is the path component that enters the digest (relative to root, or
     # the absolute-path fallback). The stat-index memo MUST be keyed by it too:
     # the same file hashed under two different roots yields two different digests
@@ -558,7 +560,7 @@ def file_hash(path: Path, root: Path = Path("."), cache_root: "Path | None" = No
     # path served whichever was computed first — making file_hash order-dependent
     # and poisoning the persisted stat-index across runs (#1989). Store one digest
     # per salt so alternating roots don't force re-reads.
-    resolved_root = root_src.resolve()
+    resolved_root = _normalize_path(root_src.resolve())
     try:
         resolved_rel = resolved.relative_to(resolved_root)
     except ValueError:
@@ -579,7 +581,7 @@ def file_hash(path: Path, root: Path = Path("."), cache_root: "Path | None" = No
             walked_rel = None
             for parent in walked.parents:
                 try:
-                    if parent.resolve() == resolved_root:
+                    if _normalize_path(parent.resolve()) == resolved_root:
                         walked_rel = walked.relative_to(parent)
                         break
                 except OSError:

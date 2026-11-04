@@ -2051,3 +2051,16 @@ def test_scope_semantic_result_unscoped_is_a_no_op():
 
     assert (dropped_files, dropped_items) == (set(), 0)
     assert [n["id"] for n in result["nodes"]] == ["n"]
+
+
+@pytest.mark.parametrize(("extended", "plain"), [
+    (r"\\?\C:\Repo\Readme.md", r"C:\Repo\Readme.md"),
+    (r"\\?\UNC\server\share\Repo\Readme.md", r"\\server\share\Repo\Readme.md"),
+])
+def test_cache_identity_removes_windows_io_prefix(monkeypatch, extended, plain):
+    """Extended drive and UNC spellings must retain the same case and identity."""
+    import sys
+    from graphify import cache
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    assert cache._normalize_path(Path(extended)) == Path(plain)

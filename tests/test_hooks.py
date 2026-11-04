@@ -874,7 +874,13 @@ def _detect_run(tmp_path, home, stub_bin, env_extra=None):
     env.pop("UV_TOOL_DIR", None)
     if env_extra:
         env.update(env_extra)
-    env["PATH"] = str(stub_bin) + os.pathsep + env["PATH"]
+    # Keep installed graphify(.exe) launchers out of the probe machine. MSYS
+    # may reject the deliberately non-executable-format launcher and otherwise
+    # fall through to the real venv's sibling python.exe before the tool scan.
+    ambient = [entry for entry in env["PATH"].split(os.pathsep)
+               if not any((Path(entry) / name).exists()
+                          for name in ("graphify", "graphify.exe"))]
+    env["PATH"] = os.pathsep.join([str(stub_bin), *ambient])
     return subprocess.run(
         ["sh", script.name], capture_output=True, text=True,
         cwd=str(tmp_path), env=env,

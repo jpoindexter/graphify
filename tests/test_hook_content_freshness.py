@@ -150,9 +150,12 @@ def test_read_errors_stay_stale(tmp_path, monkeypatch, failure):
     if failure == "source":
         import builtins
         original_open = builtins.open
+        denied = []
+        source_path = Path(paths.os_long_path(f))
 
         def denied_source(file, *args, **kwargs):
-            if Path(file) == f:
+            if Path(file) == source_path:
+                denied.append(file)
                 raise PermissionError("unreadable fixture")
             return original_open(file, *args, **kwargs)
 
@@ -167,6 +170,8 @@ def test_read_errors_stay_stale(tmp_path, monkeypatch, failure):
 
         monkeypatch.setattr(Path, "open", denied)
     _assert_stale(f, tmp_path, monkeypatch)
+    if failure == "source":
+        assert denied, "the fixture must deny the actual source read"
 
 
 def test_stat_index_digest_cannot_bless_changed_extraction(tmp_path, monkeypatch):

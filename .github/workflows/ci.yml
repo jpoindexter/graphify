@@ -72,6 +72,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
 
+      - name: Prefer Git Bash over the Windows WSL launcher
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $gitBin = Join-Path $env:ProgramFiles 'Git\bin'
+          if (-not (Test-Path "$gitBin\bash.exe")) { throw 'Git Bash is required' }
+          $gitBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
       # --frozen installs straight from the committed uv.lock without re-resolving
       # or rewriting it, so CI never churns the lock.
       - name: Install dependencies
@@ -83,6 +91,18 @@ jobs:
         # patchelf is a Linux binary-rewriting tool, not a test dependency.
         run: uv sync --all-extras --frozen --no-install-package patchelf
 
+      # Surface Windows shell/path regressions before the longer full suite.
+      - name: Check Windows shell and path regressions
+        if: runner.os == 'Windows'
+        run: >-
+          uv run --frozen --no-sync pytest
+          tests/test_hooks.py tests/test_code_only_update_all_hosts.py
+          tests/test_language_override_lifecycle.py tests/test_update_lock_contention.py
+          tests/test_resolve_memoization.py tests/test_source_key_memoization.py
+          tests/test_stat_index_portability.py tests/test_word_count_cache.py
+          tests/test_cache.py tests/test_hook_content_freshness.py
+          -q -ra --tb=short --junitxml=windows-preflight.xml
+
       - name: Run tests
         run: uv run --frozen --no-sync pytest tests/ -q -ra --tb=short --junitxml=test-results.xml
 
@@ -91,7 +111,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pytest-${{ matrix.os }}-python-${{ matrix.python-version }}
-          path: test-results.xml
+          path: |
+            test-results.xml
+            windows-preflight.xml
           if-no-files-found: warn
 
       - name: Verify install works end-to-end

@@ -89,7 +89,7 @@ def test_cache_is_cwd_sensitive(tmp_path, monkeypatch):
 @needs_cache
 def test_absolute_path_lookup_skips_getcwd(tmp_path, monkeypatch):
     """An absolute source_file keys without the cwd, so _source_key never
-    calls os.getcwd() for it. A relative one still does."""
+    calls os.getcwd() on a memo hit. A relative one still does."""
     (tmp_path / "a.py").write_text("x = 1\n", encoding="utf-8")
     absolute = str(tmp_path / "a.py")
     assert _cached_source_key is not None
@@ -97,6 +97,7 @@ def test_absolute_path_lookup_skips_getcwd(tmp_path, monkeypatch):
     real_getcwd = os.getcwd
     monkeypatch.chdir(tmp_path)
     assert _source_key("a.py", tmp_path) == "a.py"  # warm the memo
+    assert _source_key(absolute, tmp_path) == "a.py"  # Windows resolve may query cwd on a miss
     monkeypatch.setattr(os, "getcwd", lambda: calls.append(1) or real_getcwd())
     assert _source_key(absolute, tmp_path) == "a.py"
     assert calls == []
