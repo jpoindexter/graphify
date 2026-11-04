@@ -164,8 +164,6 @@ Skip this step entirely if `detect` returned zero `video` files. When the corpus
 
 **Before starting:** note whether `--mode deep` was given. You must pass `DEEP_MODE=true` to every subagent in Step B2 if it was. Track this from the original invocation - do not lose it.
 
-This step has two parts: **structural extraction** (deterministic, free) and **semantic extraction** (LLM, costs tokens).
-
 > **graphify needs no API key. Never ask the user for one, and never block on one.**
 
 **Use Codex for semantic extraction in this installation.** The running Codex session and its subagents read docs, papers, and images directly. Structural code extraction remains local AST analysis. No separate API key is needed.
@@ -175,8 +173,6 @@ Do not select Gemini or another external provider merely because a key is config
 When subagents are available, dispatch bounded chunks through Codex as written in Part B. If the host cannot dispatch subagents, extract inline in the running Codex session. Preserve the same coverage, cache, provenance, and validation checks either way.
 
 **Run Part A (AST) and Part B (semantic) in parallel. Dispatch the first wave of semantic subagents AND start AST extraction in the same message; dispatch subsequent waves as slots become available. Both can run simultaneously since they operate on different file types. Merge results in Part C as before.**
-
-Note: Parallelizing AST + semantic saves 5-15s on large corpora. AST is deterministic and fast; start it while subagents are processing docs/papers.
 
 #### Part A - Structural extraction for code files
 
@@ -291,7 +287,7 @@ Collect each result in memory and associate it with the chunk number used for di
 
 If any subagent fails, returns no result or invalid JSON, or a result cannot be persisted and read back from its expected chunk file, print the affected chunk numbers and stop before Step B3. Do not merge partial results, save cache, or continue to Part C; leave the existing graph and semantic cache untouched.
 
-As each result validates, write it to its matching `graphify-out/.graphify_chunk_NN.json` file, using JSON serialization and the trusted chunk number. Preserve its `nodes`, `edges`, `hyperedges`, `input_tokens`, and `output_tokens` values. Verify that every expected chunk file exists and parses as JSON before continuing. Do not aggregate results or write `graphify-out/.graphify_semantic_new.json` in B2 — shared Step B3 performs the merge and cache update.
+As results validate, write each result to its matching `graphify-out/.graphify_chunk_NN.json` file, using JSON serialization and the trusted chunk number. Preserve its `nodes`, `edges`, `hyperedges`, `input_tokens`, and `output_tokens` values. Verify that every expected chunk file exists and parses as JSON before continuing. Do not aggregate results or write `graphify-out/.graphify_semantic_new.json` in B2 — shared Step B3 performs the merge and cache update.
 
 Subagent prompt template:
 

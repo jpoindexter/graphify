@@ -47,10 +47,17 @@ jobs:
         run: uv run --frozen python -m tools.skillgen --always-on-roundtrip
 
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python-version: ["3.10", "3.12", "3.13", "3.14"]
+        include:
+          - os: windows-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
 
     steps:
       - uses: actions/checkout@v6
@@ -68,15 +75,29 @@ jobs:
       # --frozen installs straight from the committed uv.lock without re-resolving
       # or rewriting it, so CI never churns the lock.
       - name: Install dependencies
+        if: runner.os == 'Linux'
         run: uv sync --all-extras --frozen
 
+      - name: Install dependencies outside Linux
+        if: runner.os != 'Linux'
+        # patchelf is a Linux binary-rewriting tool, not a test dependency.
+        run: uv sync --all-extras --frozen --no-install-package patchelf
+
       - name: Run tests
-        run: uv run --frozen pytest tests/ -q --tb=short
+        run: uv run --frozen --no-sync pytest tests/ -q -ra --tb=short --junitxml=test-results.xml
+
+      - name: Retain test outcomes and skip reasons
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-${{ matrix.os }}-python-${{ matrix.python-version }}
+          path: test-results.xml
+          if-no-files-found: warn
 
       - name: Verify install works end-to-end
         run: |
-          uv run --frozen graphify --help
-          uv run --frozen graphify install
+          uv run --frozen --no-sync graphify --help
+          uv run --frozen --no-sync graphify install
 
   pi-guard:
     # tests/pi.test.ts loads the real extension (Node built-ins only, no

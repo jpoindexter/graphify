@@ -294,7 +294,9 @@ ZOO = [
     ("x.rb", "class Rb\nend", "class Zzz\nend"),
     ("x.rb", "module Rb\nend", "module Zzz\nend"),
     ("a.cpp", "class C {};", "class Zzz {};"),
-    ("a.cpp", "namespace C { int x; }", "namespace Zzz { int x; }"),
+    # Namespaces are containers, not standalone graph nodes: exercise their
+    # modeled declarations, including a name that collides with the file ID.
+    ("a.cpp", "namespace C { class C {}; }", "namespace Zzz { class Zzz {}; }"),
     ("a.h", "class H {};", "class Zzz {};"),
     ("a.rs", "struct Rs;", "struct Zzz;"),
     ("a.rs", "enum Rs { A }", "enum Zzz { A }"),
@@ -344,14 +346,23 @@ def test_zoo_declaration_kinds_keep_their_node(tmp_path, filename, body, control
     assert declared and control_name
     control_result = _run(tmp_path, {filename: control}, f"zoo-control-{declared}")
     control_label = _label_for(control_result, filename, control_name)
-    if control_label is None:
-        pytest.skip(f"extractor does not model this kind ({filename}: {control_name})")
+    assert control_label is not None, f"control declaration missing ({filename}: {control_name})"
     result = _run(tmp_path, {filename: body}, f"zoo-{declared}")
     declared_label = _label_for(result, filename, declared)
     assert declared_label is not None, f"{filename}: {declared} was dropped"
     _assert_clean(result, labels=[(filename, filename), (declared_label, filename)])
     assert _id_of(result, declared_label, filename) != _id_of(result, filename, filename)
     _assert_build_keeps(result, [(filename, filename), (declared_label, filename)])
+
+
+def test_namespace_owned_class_keeps_qualification_and_distinct_id(tmp_path):
+    result = _run(tmp_path, {"a.cpp": "namespace C { class C {}; }"}, "namespace-class")
+    _assert_clean(result, labels=[("a.cpp", "a.cpp"), ("C", "a.cpp")])
+    class_node = next(node for node in result["nodes"] if node["label"] == "C")
+    assert class_node["_cpp_qualified"] == "C::C"
+    assert class_node["id"] != _id_of(result, "a.cpp", "a.cpp")
+    assert (("a.cpp", "a.cpp"), "contains", ("C", "a.cpp")) in _edge_facts(result)
+    _assert_build_keeps(result, [("a.cpp", "a.cpp"), ("C", "a.cpp")])
 
 
 def test_fresh_and_cached_extraction_agree(tmp_path):

@@ -6549,20 +6549,34 @@ def test_a_dependency_has_a_single_node_labelled_with_its_bare_name(tmp_path):
     assert len([n for n, d in G.nodes(data=True) if d.get("label") == "react"]) == 1
 
 
-# Known gap, not part of #4569: with two package.json files the manifests' ref nodes are
-# file-qualified (a_package_json_ref_react) while the code imports an external stub
-# `ref_react`, so no fix to the key/ref split can connect them. strict=True flags the day
-# that is fixed, so this xfail can be turned into a plain test.
-@pytest.mark.xfail(strict=True, reason="two-manifest corpora qualify the manifests' ref ids; the code imports a separate `ref_react` stub")
+def test_cached_dependency_refs_are_reextracted_as_shared_modules(tmp_path, monkeypatch):
+    import graphify.cache as cache_mod
+    from graphify.cache import save_cached
+
+    path = tmp_path / "package.json"
+    path.write_text(_PKG % "dependencies", encoding="utf-8")
+    current = cache_mod._AST_CACHE_SCHEMA
+    monkeypatch.setattr(cache_mod, "_AST_CACHE_SCHEMA", 37)
+    save_cached(path, {"nodes": [{"id": "stale", "label": "STALE", "file_type": "code",
+                                "source_file": str(path), "source_location": "L1"}],
+                       "edges": []}, tmp_path, cache_root=tmp_path)
+    monkeypatch.setattr(cache_mod, "_AST_CACHE_SCHEMA", current)
+    result = extract([path], root=tmp_path, cache_root=tmp_path, parallel=False)
+    assert any(n.get("type") == "module" and n["label"] == "react" for n in result["nodes"])
+
+
 def test_in_a_two_manifest_corpus_the_code_reaches_its_own_manifest_entry(tmp_path):
     a = _PKG % "dependencies"
-    G = _built(tmp_path, {"a/package.json": a, "a/src/index.tsx": _TSX, "b/package.json": a, "b/src/index.tsx": _TSX + "// b\n"})
-    index = _node(G, "a/src/index.tsx", "a/src/index.tsx")
-    entries = _entries(G, "react", "a/package.json")
-    assert entries
-    for entry in entries:
-        hops = _hops(G, entry, index)
-        assert hops is not None and hops <= 3, f"{entry} is {hops} hops from a/src/index.tsx"
+    b = a.replace("^19.0.0", "^18.0.0")
+    G = _built(tmp_path, {"a/package.json": a, "a/src/index.tsx": _TSX, "b/package.json": b, "b/src/index.tsx": _TSX + "// b\n"})
+    for package in ("a", "b"):
+        source = f"{package}/src/index.tsx"
+        index = _node(G, source, source)
+        entries = _entries(G, "react", f"{package}/package.json")
+        assert entries
+        for entry in entries:
+            hops = _hops(G, entry, index)
+            assert hops is not None and hops <= 3, f"{entry} is {hops} hops from {source}"
 
 
 def test_no_edge_of_any_relation_joins_two_nodes_with_the_same_label(tmp_path):

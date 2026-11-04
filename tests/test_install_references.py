@@ -214,49 +214,26 @@ def test_hard_fail_when_bundle_dir_present_but_references_missing(tmp_path, monk
             shutil.rmtree(skills_root, ignore_errors=True)
 
 
-def _first_unbuilt_progressive_host():
-    """Find a progressive host whose bundle dir has not shipped in this build.
+def test_unbuilt_bundle_host_falls_back_to_monolith(tmp_path, monkeypatch):
+    """A package without a host bundle still installs its exact monolith."""
+    import importlib
 
-    The wave ships bundles incrementally (claude, then codex/windows, then the
-    rest), so this picks whichever progressive host is still bundle-less right
-    now instead of hard-coding one that a later wave will build. Returns the
-    host name and its packaged monolith path, or (None, None) if all built.
-    """
-    skills_root = PKG_DIR / "skills"
-    for name, cfg in mainmod._PLATFORM_CONFIG.items():
-        bundle = cfg.get("skill_refs")
-        if not bundle:
-            continue
-        if (skills_root / bundle).exists():
-            continue
-        # Resolve the packaged monolith for this host (skill.md for claude-named).
-        suffix = "" if name == "claude" else f"-{name}"
-        monolith = PKG_DIR / f"skill{suffix}.md"
-        if monolith.exists():
-            return name, monolith
-    return None, None
-
-
-def test_unbuilt_bundle_host_falls_back_to_monolith(tmp_path):
-    """A progressive host whose bundle has not shipped installs the monolith.
-
-    claude/codex/windows bundles now ship; the remaining progressive hosts do
-    not have a bundle yet. They must still install their byte-identical monolith
-    with no references/ sidecar. The host is chosen dynamically so this stays
-    valid as later waves ship more bundles.
-    """
-    host, monolith = _first_unbuilt_progressive_host()
-    if host is None:
-        pytest.skip("every progressive host bundle has shipped; nothing to fall back")
-    assert not (PKG_DIR / "skills" / mainmod._PLATFORM_CONFIG[host]["skill_refs"]).exists()
-    _install(tmp_path, host)
+    installmod = importlib.import_module("graphify.install")
+    package = tmp_path / "package"
+    package.mkdir()
+    monolith = package / "skill.md"
+    monolith.write_bytes(b"---\nname: graphify\n---\nStandalone skill body.\n")
+    # Isolate the package layout instead of depending on which bundles ship.
+    monkeypatch.setattr(installmod, "__file__", str(package / "install.py"))
+    assert not (package / "skills" / "claude").exists()
+    assert installmod._packaged_skill_refs_dir("claude") is None
     with patch("graphify.__main__.Path.home", return_value=tmp_path):
-        dst = mainmod._platform_skill_destination(host)
-    skill_dir = dst.parent
-    assert (skill_dir / "SKILL.md").exists()
-    assert not (skill_dir / "references").exists()
-    # Byte-identical to the packaged monolith for that host.
-    assert (skill_dir / "SKILL.md").read_bytes() == monolith.read_bytes()
+        monkeypatch.chdir(tmp_path)
+        dst = mainmod._copy_skill_file("claude")
+    assert dst == tmp_path / ".claude" / "skills" / "graphify" / "SKILL.md"
+    assert dst.read_bytes() == monolith.read_bytes()
+    assert not (dst.parent / "references").exists()
+    assert (dst.parent / ".graphify_version").is_file()
 
 
 def test_claude_install_ships_lean_core_and_references(tmp_path):

@@ -269,6 +269,11 @@ def extract_json(path: Path) -> dict:
                     dep_nid = _make_id("ref", key)
                     if dep_nid:
                         add_node(dep_nid, key, line, file_type="concept")
+                        # Dependency refs name shared modules, not manifest-owned symbols.
+                        for node in nodes:
+                            if node["id"] == dep_nid:
+                                node["type"] = "module"
+                                break
                         add_edge(file_nid, dep_nid, "imports", line, context="import")
                         add_edge(key_nid, dep_nid, "declares", line)
                         version = " ".join(val_text.split())

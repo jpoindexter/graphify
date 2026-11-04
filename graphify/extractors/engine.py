@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
+import re
 from graphify.extractors.base import (
     _LANGUAGE_BUILTIN_GLOBALS,
     _file_stem,
@@ -6425,6 +6426,19 @@ def _extract_generic(
             source = source + b"\n"
         tree = parser.parse(source)
         root = tree.root_node
+        if (root.has_error and b"\x00" in source
+                and config.ts_module in ("tree_sitter_javascript", "tree_sitter_typescript")):
+            # tree-sitter rejects literal NULs that JavaScript permits inside literals.
+            candidate = parser.parse(source.replace(b"\x00", b"\x01")).root_node
+            masked = bytearray(source)
+            for match in re.finditer(b"\x00", source):
+                offset = match.start()
+                node = candidate.descendant_for_byte_range(offset, offset + 1)
+                if node.type in ("string_fragment", "regex_pattern", "comment"):
+                    masked[offset] = 1
+            if masked != source:
+                tree = parser.parse(bytes(masked))
+                root = tree.root_node
     except Exception as e:
         return {"nodes": [], "edges": [], "error": str(e)}
 

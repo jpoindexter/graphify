@@ -164,8 +164,6 @@ Skip this step entirely if `detect` returned zero `video` files. When the corpus
 
 **Before starting:** note whether `--mode deep` was given. You must pass `DEEP_MODE=true` to every subagent in Step B2 if it was. Track this from the original invocation - do not lose it.
 
-This step has two parts: **structural extraction** (deterministic, free) and **semantic extraction** (LLM, costs tokens).
-
 > **graphify needs no API key. Never ask the user for one, and never block on one.**
 
 **Use Codex for semantic extraction in this installation.** The running Codex session and its subagents read docs, papers, and images directly. Structural code extraction remains local AST analysis. No separate API key is needed.
@@ -175,8 +173,6 @@ Do not select Gemini or another external provider merely because a key is config
 When subagents are available, dispatch bounded chunks through Codex as written in Part B. If the host cannot dispatch subagents, extract inline in the running Codex session. Preserve the same coverage, cache, provenance, and validation checks either way.
 
 **Run Part A (AST) and Part B (semantic) in parallel. Dispatch the first wave of semantic subagents AND start AST extraction in the same message; dispatch subsequent waves as slots become available. Both can run simultaneously since they operate on different file types. Merge results in Part C as before.**
-
-Note: Parallelizing AST + semantic saves 5-15s on large corpora. AST is deterministic and fast; start it while subagents are processing docs/papers.
 
 #### Part A - Structural extraction for code files
 
