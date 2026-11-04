@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -157,7 +158,8 @@ def _env() -> dict[str, str]:
     # pastes its output into the Python source. That is a separate bug in the skills; this
     # test checks the code-only route, so keep graphify off PATH for the blocks it runs.
     path = os.pathsep.join(p for p in os.environ.get("PATH", "").split(os.pathsep)
-                           if not (Path(p) / "graphify").exists())
+                           if not any((Path(p) / name).exists()
+                                      for name in ("graphify", "graphify.exe")))
     return {**os.environ, "PATH": path, "PYTHONPATH": str(REPO_ROOT)}
 
 
@@ -169,7 +171,10 @@ def _run(block: str, proj: Path, *, python_on_stdin: bool = False) -> subprocess
         body = here_string.group(1)
         return subprocess.run([sys.executable, "-"], input=body, cwd=proj, env=_env(),
                               capture_output=True, text=True, timeout=300)
-    return subprocess.run(["bash", "-c", block], cwd=proj, env=_env(),
+    # An explicit path avoids Windows finding System32's WSL launcher first.
+    bash = shutil.which("bash")
+    assert bash is not None, "bash required to execute rendered runbook blocks"
+    return subprocess.run([bash, "-c", block], cwd=proj, env=_env(),
                           capture_output=True, text=True, timeout=300)
 
 

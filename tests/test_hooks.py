@@ -13,6 +13,14 @@ from graphify.hooks import (
 )
 
 
+def _shell(name: str) -> str:
+    # CreateProcess searches System32 before PATH for a bare executable name,
+    # which can launch WSL's bash instead of the Git Bash selected on PATH.
+    executable = shutil.which(name)
+    assert executable is not None, f"{name} required to execute emitted hooks"
+    return executable
+
+
 def _make_git_repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
     return tmp_path
@@ -882,7 +890,7 @@ def _detect_run(tmp_path, home, stub_bin, env_extra=None):
                           for name in ("graphify", "graphify.exe"))]
     env["PATH"] = os.pathsep.join([str(stub_bin), *ambient])
     return subprocess.run(
-        ["sh", script.name], capture_output=True, text=True,
+        [_shell("sh"), script.name], capture_output=True, text=True,
         cwd=str(tmp_path), env=env,
     )
 
@@ -1050,7 +1058,7 @@ def _shell_verdict(pattern: str, candidate: str, tmp_path) -> str:
     # Invoke by bare filename from cwd: a Windows absolute path in argv would
     # hit the same backslash mangling the script contents just avoided.
     result = subprocess.run(
-        ["bash", script.name],
+        [_shell("bash"), script.name],
         capture_output=True, text=True, cwd=str(tmp_path),
     )
     # Fail loudly on a malformed case snippet instead of returning "" and
@@ -1142,7 +1150,7 @@ def test_shell_verdict_delivers_the_payload_bash_unmodified(payload, tmp_path):
         encoding="utf-8", newline="\n",
     )
     result = subprocess.run(
-        ["bash", script.name], capture_output=True, text=True, cwd=str(tmp_path),
+        [_shell("bash"), script.name], capture_output=True, text=True, cwd=str(tmp_path),
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout == payload, (
@@ -1188,7 +1196,7 @@ def test_checkout_hook_skips_same_head_noop_at_runtime():
 
     def run(prev, new, flag):
         # sh -c CMD name arg1 arg2 arg3  ->  $0=name $1=prev $2=new $3=flag
-        return subprocess.run(["sh", "-c", prefix, "hook", prev, new, flag],
+        return subprocess.run([_shell("sh"), "-c", prefix, "hook", prev, new, flag],
                               capture_output=True, text=True)
 
     # branch switch (flag=1), SAME head -> short-circuit, sentinel not reached
@@ -1238,9 +1246,9 @@ def test_worktree_guard_runs_on_primary_skips_linked(tmp_path):
     _git("worktree", "add", "-q", str(linked), "-b", "feature", cwd=primary)
 
     snippet = _worktree_guard_snippet()
-    r_primary = subprocess.run(["sh", "-c", snippet], cwd=primary,
+    r_primary = subprocess.run([_shell("sh"), "-c", snippet], cwd=primary,
                                capture_output=True, text=True)
-    r_linked = subprocess.run(["sh", "-c", snippet], cwd=linked,
+    r_linked = subprocess.run([_shell("sh"), "-c", snippet], cwd=linked,
                               capture_output=True, text=True)
     assert "RAN" in r_primary.stdout, "guard wrongly skipped the primary checkout"
     assert "RAN" not in r_linked.stdout, "guard failed to skip the linked worktree"
@@ -1301,14 +1309,14 @@ def test_toplevel_anchor_runs_from_the_top_when_git_starts_the_hook_in_a_subdir(
         ("subdir+GIT_DIR", sub, {"GIT_DIR": "../../.git"}),
     ]
     for label, cwd, extra in cases:
-        r = subprocess.run(["sh", "-c", snippet], cwd=cwd, env={**env, **extra},
+        r = subprocess.run([_shell("sh"), "-c", snippet], cwd=cwd, env={**env, **extra},
                            capture_output=True, text=True)
         assert (primary / "anchored.txt").exists(), f"{label}: did not run at the top ({r.stderr})"
         assert not (sub / "anchored.txt").exists(), f"{label}: ran in the subdirectory"
         assert "GIT_OK" in r.stdout, f"{label}: git broke after the cd ({r.stderr})"
         (primary / "anchored.txt").unlink()
 
-    r = subprocess.run(["sh", "-c", snippet], cwd=linked, env=env,
+    r = subprocess.run([_shell("sh"), "-c", snippet], cwd=linked, env=env,
                        capture_output=True, text=True)
     assert not (linked / "anchored.txt").exists() and not (primary / "anchored.txt").exists(), \
         "the linked worktree must still be skipped by the guard"
@@ -1546,7 +1554,7 @@ def test_baked_viz_limit_yields_to_an_explicit_per_run_override(tmp_path):
     # prove the shell semantics: an explicit env value survives the export line
     line = 'export GRAPHIFY_VIZ_NODE_LIMIT="${GRAPHIFY_VIZ_NODE_LIMIT:-100}"'
     out = subprocess.run(
-        ["sh", "-c", f'GRAPHIFY_VIZ_NODE_LIMIT=7; {line}; echo "$GRAPHIFY_VIZ_NODE_LIMIT"'],
+        [_shell("sh"), "-c", f'GRAPHIFY_VIZ_NODE_LIMIT=7; {line}; echo "$GRAPHIFY_VIZ_NODE_LIMIT"'],
         capture_output=True, text=True, check=True,
     )
     assert out.stdout.strip() == "7"
@@ -1745,7 +1753,7 @@ def _emitted_hook_run(repo: Path, script: str, args: list[str], env_extra: dict[
         env.pop(key, None)
     env.update(env_extra)
     return subprocess.run(
-        ["sh", str(hook), *args], capture_output=True, text=True, cwd=str(repo), env=env,
+        [_shell("sh"), str(hook), *args], capture_output=True, text=True, cwd=str(repo), env=env,
     )
 
 
@@ -2130,7 +2138,7 @@ def test_post_commit_changed_list_matches_real_non_ascii_files(tmp_path):
     _git("commit", "-qm", "edit")
 
     changed_line = next(l for l in _HOOK_SCRIPT.splitlines() if l.startswith("CHANGED=$("))
-    r = subprocess.run(["sh", "-c", changed_line + '\nprintf "%s\\n" "$CHANGED"'],
+    r = subprocess.run([_shell("sh"), "-c", changed_line + '\nprintf "%s\\n" "$CHANGED"'],
                        cwd=tmp_path, capture_output=True, text=True, encoding="utf-8")
     raw = [l.strip() for l in r.stdout.splitlines() if l.strip()]
     # Non-ASCII names come through verbatim (core.quotePath=false)...
