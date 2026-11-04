@@ -1,16 +1,16 @@
-**Step B2 - Dispatch ALL subagents in a single message (Codex)**
+**Step B2 - Dispatch subagents in bounded waves (Codex)**
 
 > **Codex platform:** Uses `spawn_agent` + `wait_agent` + `close_agent` instead of the Agent tool.
 > Requires `multi_agent = true` under `[features]` in `~/.codex/config.toml`.
-> If `spawn_agent` is unavailable, tell the user to add that config and restart Codex.
+> If `spawn_agent` is unavailable, extract inline in the running Codex session with the same chunk, cache, and validation rules.
 
-Call `spawn_agent` once per chunk — ALL in the same response so they run in parallel. Build the message by wrapping the extraction prompt in task-delegation framing:
+Call `spawn_agent` once per chunk, up to the available parallel slots per wave (reserve one for the parent). Persist and validate results from each wave, release finished agents using the host’s supported lifecycle tools, then dispatch the next wave. Build the message by wrapping the extraction prompt in task-delegation framing:
 
 ```
 spawn_agent(agent_type="worker", message="Your task is to perform the following. Follow the instructions below exactly.\n\n<agent-instructions>\n[extraction prompt, with FILE_LIST, CHUNK_NUM, TOTAL_CHUNKS, DEEP_MODE substituted]\n</agent-instructions>\n\nExecute this now. Output ONLY the structured JSON response.")
 ```
 
-After all agents are dispatched, collect results sequentially in memory:
+For each wave, collect results sequentially and persist valid chunk JSON before releasing agents:
 ```
 result = wait_agent(handle); close_agent(handle)   # repeat per handle
 ```
@@ -19,7 +19,7 @@ Collect each result in memory and associate it with the chunk number used for di
 
 If any subagent fails, returns no result or invalid JSON, or a result cannot be persisted and read back from its expected chunk file, print the affected chunk numbers and stop before Step B3. Do not merge partial results, save cache, or continue to Part C; leave the existing graph and semantic cache untouched.
 
-Only after every result validates, write each result to its matching `graphify-out/.graphify_chunk_NN.json` file, using JSON serialization and the trusted chunk number. Preserve its `nodes`, `edges`, `hyperedges`, `input_tokens`, and `output_tokens` values. Verify that every expected chunk file exists and parses as JSON before continuing. Do not aggregate results or write `graphify-out/.graphify_semantic_new.json` in B2 — shared Step B3 performs the merge and cache update.
+As each result validates, write it to its matching `graphify-out/.graphify_chunk_NN.json` file, using JSON serialization and the trusted chunk number. Preserve its `nodes`, `edges`, `hyperedges`, `input_tokens`, and `output_tokens` values. Verify that every expected chunk file exists and parses as JSON before continuing. Do not aggregate results or write `graphify-out/.graphify_semantic_new.json` in B2 — shared Step B3 performs the merge and cache update.
 
 Subagent prompt template:
 

@@ -155,6 +155,8 @@ def _html_script(nodes_json: str, edges_json: str, legend_json: str) -> str:
 const RAW_NODES = {nodes_json};
 const RAW_EDGES = {edges_json};
 const LEGEND = {legend_json};
+// Large full graphs retain every node without an expensive layout simulation.
+const LARGE_GRAPH = RAW_NODES.length > {MAX_NODES_FOR_VIZ};
 
 // HTML-escape helper — prevents XSS when injecting graph data into innerHTML
 function esc(s) {{
@@ -189,7 +191,7 @@ const edgesDS = new vis.DataSet(RAW_EDGES.map((e, i) => ({{
 const container = document.getElementById('graph');
 const network = new vis.Network(container, {{ nodes: nodesDS, edges: edgesDS }}, {{
   physics: {{
-    enabled: true,
+    enabled: !LARGE_GRAPH,
     solver: 'forceAtlas2Based',
     forceAtlas2Based: {{
       gravitationalConstant: -60,
@@ -209,7 +211,7 @@ const network = new vis.Network(container, {{ nodes: nodesDS, edges: edgesDS }},
     keyboard: false,
   }},
   nodes: {{ shape: 'dot', borderWidth: 1.5 }},
-  edges: {{ smooth: {{ type: 'continuous', roundness: 0.2 }}, selectionWidth: 3 }},
+  edges: {{ smooth: LARGE_GRAPH ? false : {{ type: 'continuous', roundness: 0.2 }}, selectionWidth: 3 }},
 }});
 
 // Theme toggle (#3894): Light / Dark / System, persisted in localStorage.
@@ -280,8 +282,9 @@ function showInfo(nodeId) {{
   document.getElementById('info-content').innerHTML = html;
 }}
 
+// Redrawing every animation frame blocks navigation on large full graphs.
 function focusNode(nodeId) {{
-  network.focus(nodeId, {{ scale: 1.4, animation: true }});
+  network.focus(nodeId, {{ scale: 1.4, animation: !LARGE_GRAPH }});
   network.selectNodes([nodeId]);
   showInfo(nodeId);
 }}
@@ -385,7 +388,7 @@ searchInput.addEventListener('input', () => {{
     el.style.borderLeft = `3px solid ${{n.color.background}}`;
     el.style.paddingLeft = '8px';
     el.onclick = () => {{
-      network.focus(n.id, {{ scale: 1.5, animation: true }});
+      network.focus(n.id, {{ scale: 1.5, animation: !LARGE_GRAPH }});
       network.selectNodes([n.id]);
       showInfo(n.id);
       searchResults.style.display = 'none';

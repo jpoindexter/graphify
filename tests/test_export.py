@@ -1578,7 +1578,8 @@ const document = { body: mockElem(), listeners: {}, getElementById: id => els[id
 const window = { innerWidth: 1280, innerHeight: 800 };
 class MockDataSet { constructor(items) { this.map = new Map(items.map(it => [it.id, it])); }
   get(id) { return this.map.get(id); } update() {} }
-const vis = { DataSet: MockDataSet, Network: class { once() {} on() {} focus() {} selectNodes() {}
+const vis = { DataSet: MockDataSet, Network: class { constructor(c, d, options) { this.options = options; }
+  once() {} on() {} focus() {} selectNodes() {}
   getConnectedNodes(id) { return RAW_NODES.map(n => n.id).filter(x => x !== id); } } };
 """ + m.group(1) + "\n" + epilogue
     proc = subprocess.run([node, "-e", harness], capture_output=True, text=True, encoding="utf-8", timeout=30)
@@ -1762,3 +1763,33 @@ console.log(JSON.stringify({
         "shortCount": ["hidden", "visible", "1 node"],
         "shortLeave": ["hidden", "hidden", ""],
     }
+
+
+def test_full_graph_navigation_preserves_membership_and_avoids_animation(tmp_path, monkeypatch):
+    import networkx as nx
+    import graphify.exporters.html as html_exporter
+
+    monkeypatch.setattr(html_exporter, "MAX_NODES_FOR_VIZ", 2)
+    for count in (2, 3):
+        graph = nx.path_graph([str(i) for i in range(count)])
+        nx.set_node_attributes(graph, {str(i): f"Node {i}" for i in range(count)}, "label")
+        out = tmp_path / f"graph-{count}.html"
+        assert to_html(graph, {0: list(graph)}, str(out), node_limit=count)
+        result = _run_sidebar_harness(out.read_text(), """
+const calls = [];
+network.focus = (id, options) => calls.push({id, animation: options.animation});
+focusNode('0');
+searchInput.value = 'Node 1';
+searchInput.listeners.input();
+searchResults.children[0].onclick();
+console.log(JSON.stringify({calls, physics: network.options.physics.enabled,
+  smooth: network.options.edges.smooth, nodes: [...nodesDS.map.keys()],
+  edges: edgesDS.map.size, hidden: [...nodesDS.map.values()].some(n => n.hidden)}));
+""")
+        animated = count <= 2
+        assert result["calls"] == [{"id": "0", "animation": animated}, {"id": "1", "animation": animated}]
+        assert result["physics"] is animated
+        assert bool(result["smooth"]) is animated
+        assert sorted(result["nodes"]) == sorted(graph.nodes)
+        assert result["edges"] == graph.number_of_edges()
+        assert result["hidden"] is False

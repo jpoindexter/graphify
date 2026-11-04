@@ -1,7 +1,7 @@
-**Step B2 - Dispatch ALL subagents in a single message**
+**Step B2 - Dispatch subagents in bounded waves**
 
 > Uses the `Task` tool for parallel subagent dispatch.
-> Call `Task` once per chunk — ALL in the same response so they run in parallel.
+> Call `Task` once per chunk, up to the available parallel slots per wave; collect and persist results before dispatching the next wave.
 
 Pass the extraction prompt as the task description:
 

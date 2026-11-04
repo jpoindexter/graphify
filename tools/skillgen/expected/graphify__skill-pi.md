@@ -148,13 +148,12 @@ Omit any category with 0 files from the summary.
 Then act on it:
 - If `total_files` is 0: stop with "No supported files found in [path]."
 - If `skipped_sensitive` is non-empty: report the count and list the skipped file names, so a wrongly-flagged source or doc is visible and can be renamed or moved (#2106).
-- If `total_words` > 2,000,000 OR `total_files` > 500: show the warning. Then compute the top 5 first-level subdirectories by file count:
-  - Read `scan_root` from the detect JSON (always an absolute path to the resolved INPUT_PATH).
-  - Concatenate all file lists across all types (`code`, `document`, `paper`, `image`, `video`).
-  - Filter out any path that starts with `scan_root + "/graphify-out/"` to exclude converted sidecars.
-  - For each file, strip the `scan_root` prefix and take the first path component. Files directly in `scan_root` with no subdirectory count as `(root)`.
-  - If all files are in `(root)` with no subdirectories, do not ask to narrow — no subfolders exist. Instead suggest `--no-cluster` to skip the expensive clustering step and proceed.
-  - Otherwise rank by count, show the top 5 with file counts, then ask which subfolder to run on. Wait for the user's answer before proceeding.
+- If `total_words` > 2,000,000 OR `total_files` > 500: warn that this is a large corpus and show the file/word counts. These thresholds are advisory, not a stop condition. Keep the requested scan root and continue with the full detected corpus; do not require a narrower folder solely because of size.
+  - Summarize the largest first-level folders to explain the workload, without changing scope or silently excluding files. Preserve existing sensitive-file exclusions and provider/privacy authorization boundaries; an available API key alone does not authorize uploading project content.
+  - Use the semantic cache and the existing per-chunk file/line limits in Part B. Dispatch chunks in waves bounded by available agent slots (reserve one for the parent); when slots are unavailable, wait for a running chunk before dispatching another. Start AST extraction alongside the first wave when possible.
+  - Persist and validate each chunk result before releasing its context. Keep a list of expected, completed, failed, and partial chunks; merge only after the applicable B2/B3 validation gates. Never present a partial graph as full coverage. Preserve the coverage checks, cache rules, and manifest stamping rules below.
+  - Report the estimated workload before extraction and progress between waves. If an actual resource limit prevents continuation, name that limit and the exact remaining work; file or word count alone is not a blocker.
+  - Proceed to Step 2.5 if video files were detected, or Step 3 otherwise.
 - Otherwise: proceed directly to Step 2.5 if video files were detected, or Step 3 if not.
 
 ### Step 2.5 - Video and audio (only if video files detected)
@@ -167,16 +166,15 @@ Skip this step entirely if `detect` returned zero `video` files. When the corpus
 
 This step has two parts: **structural extraction** (deterministic, free) and **semantic extraction** (LLM, costs tokens).
 
-> **graphify needs no API key. Never ask the user for one, and never block on one.** Code is extracted structurally (AST) with no LLM and no key at all — a code-only corpus (the common `/graphify .` on a repo) skips semantic extraction entirely, so it needs nothing here: go straight to Part A and skip Part B. Semantic extraction (only for docs, papers, and images) uses Gemini **only if** `GEMINI_API_KEY`/`GOOGLE_API_KEY` is already set; otherwise the host agent itself is the LLM. graphify does **not** read `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or any other provider key. If you catch yourself about to prompt for, wait on, or stop because of a missing API key, that is a misread of this skill — proceed without one.
+> **graphify needs no API key. Never ask the user for one, and never block on one.**
 
-**Before semantic extraction:** check whether `GEMINI_API_KEY` or `GOOGLE_API_KEY` is set. If neither is set, print this one-liner to the user:
-> Tip: set `GEMINI_API_KEY` or `GOOGLE_API_KEY` to use Gemini for semantic extraction (`pip install 'graphifyy[gemini]'`).
+**Use Codex for semantic extraction in this installation.** The running Codex session and its subagents read docs, papers, and images directly. Structural code extraction remains local AST analysis. No separate API key is needed.
 
-Print it once, then continue — do not wait for the user to supply a key. If `GEMINI_API_KEY` or `GOOGLE_API_KEY` IS set, use `graphify.llm.extract_corpus_parallel(files, backend="gemini")` for semantic extraction instead of dispatching subagents. The default Gemini model is `gemini-3-flash-preview`; set `GRAPHIFY_GEMINI_MODEL` or pass `--model` in headless CLI flows to override it.
+Do not select Gemini or another external provider merely because a key is configured. Do not print provider-key setup tips or request provider approval during the default Codex workflow. Use another provider only when the user explicitly requests that provider. Avoid unqualified headless `graphify extract` for semantic work: its provider autodetection may send content to a configured API; use `--code-only` for the structural pass and the Codex extraction workflow in Part B for non-code content.
 
-> **No other API keys are read.** When `GEMINI_API_KEY`/`GOOGLE_API_KEY` are unset, semantic extraction falls to the host agent itself — the running session is the LLM. On a host that dispatches subagents (e.g. Claude Code), dispatch them as written in Part B. On a host that runs the CLI directly in a terminal and cannot dispatch subagents, do not stall: a code-only corpus has no semantic work, so write the empty semantic file (Part B "Fast path") and continue to Part C; for a corpus with docs/papers/images, either set a Gemini key or extract those inline yourself, but in no case prompt for `ANTHROPIC_API_KEY` — that prompt is a misread of this skill.
+When subagents are available, dispatch bounded chunks through Codex as written in Part B. If the host cannot dispatch subagents, extract inline in the running Codex session. Preserve the same coverage, cache, provenance, and validation checks either way.
 
-**Run Part A (AST) and Part B (semantic) in parallel. Dispatch all semantic subagents AND start AST extraction in the same message. Both can run simultaneously since they operate on different file types. Merge results in Part C as before.**
+**Run Part A (AST) and Part B (semantic) in parallel. Dispatch the first wave of semantic subagents AND start AST extraction in the same message; dispatch subsequent waves as slots become available. Both can run simultaneously since they operate on different file types. Merge results in Part C as before.**
 
 Note: Parallelizing AST + semantic saves 5-15s on large corpora. AST is deterministic and fast; start it while subagents are processing docs/papers.
 
@@ -612,11 +610,17 @@ graphify export obsidian
 # or with custom dir: graphify export obsidian --dir ~/vaults/my-project
 ```
 
-Generate the HTML graph (always, unless `--no-viz`):
+Generate the full HTML graph (always, unless `--no-viz`). Match the `graphify export html` limit to the actual node count so the CLI's 5,000-node default does not silently replace the requested graph with a community-only view. For large graphs, mention that browser rendering may be slow, then continue; use aggregation only when the user requests it. This changes visualization only, not extraction coverage.
 
 ```bash
-graphify export html  # auto-aggregates to community view if graph > 5000 nodes
-# or: graphify export html --no-viz
+$(cat graphify-out/.graphify_python) -c "
+import json
+import subprocess
+from pathlib import Path
+
+data = json.loads(Path('graphify-out/graph.json').read_text(encoding='utf-8'))
+subprocess.run(['graphify', 'export', 'html', '--node-limit', str(max(1, len(data['nodes'])))], check=True)
+"
 ```
 
 ### Steps 6b-8 - Wiki, Neo4j, FalkorDB, SVG, GraphML, MCP, benchmark (only on their flags)
