@@ -1,6 +1,8 @@
 # Local Graphify fixes on this machine
 
-This checkout is the source of the global uv tool, on branch
+This checkout tracks the personal fork https://github.com/jpoindexter/graphify
+(`origin`); https://github.com/Graphify-Labs/graphify remains `upstream`.
+It is the source of the global uv tool, on branch
 `codex/persistent-graphify-fixes`. uv's saved requirement is editable, with
 `pdf,sql` extras and the existing pytest/imageio-ffmpeg additions. Ordinary
 `uv tool upgrade graphifyy` retains this source; it does not fetch new Git commits.
@@ -21,8 +23,8 @@ Do not replace it with a fresh PyPI install, which would bypass these fixes.
 
 ## Update without dropping the fixes
 
-Keep unrelated changes safe first. With a clean checkout, fetch `origin`, merge
-`origin/v8` into this local branch (do not reset to upstream), and stop on any
+Keep unrelated changes safe first. With a clean checkout, fetch `upstream`, merge
+`upstream/v8` into this local branch (do not reset to upstream), and stop on any
 conflict. Use `git merge --abort` to restore the previous version if necessary.
 For uncertain upstream changes, do the merge and checks in a temporary Git
 worktree before advancing this installed checkout. Never force through conflicts.
