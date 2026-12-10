@@ -13,8 +13,8 @@ Do not replace it with a fresh PyPI install, which would bypass these fixes.
 - The canonical skill generator fragments use the running Codex session for
   semantic extraction, retain the full requested corpus, and dispatch bounded
   waves. Configured provider keys do not select another provider.
-- Full HTML export passes the actual node count; large graphs retain all nodes
-  and links while disabling physics, curved edges, and animated navigation.
+- Full HTML export passes the actual node count. As of 0.9.129, large graphs
+  retain nodes and links in the upstream Canvas renderer with precomputed positions.
 - Generated skills and their expected snapshots are committed alongside the
   canonical fragments. Edit fragments, then regenerate, rather than editing
   only installed SKILL.md copies.
@@ -54,7 +54,7 @@ A standalone commit patch and this guide are backed up outside the checkout at
 replacing new upstream code blindly. Restore the durable tool requirement with:
 
 ```sh
-uv tool install --editable '/Users/jasonpoindexter/Documents/GitHub/graphify[pdf,sql]' --with pytest --with imageio-ffmpeg --force
+uv tool install --editable '/Users/jasonpoindexter/Documents/GitHub/Projects/graphify[pdf,sql]' --with pytest --with imageio-ffmpeg --force
 ```
 
 Then refresh the skills as above. The receipt at
@@ -68,3 +68,5 @@ passed with 50,104 nodes, 140,585 links, zero hidden nodes, and small-graph
 animations preserved. Browser evidence is in Open Pen's
 `graphify-out/navigation-checks.json` and `navigation-performance.json`.
 No future upstream release or merge compatibility is implied by these checks.
+
+In the 0.9.129 integration, the upstream Windows cache normalization replaces the earlier local implementation. A browser check selected the final node in a synthetic 5,001-node Canvas export. The per-host generated skills still carry the local extraction and export guidance.

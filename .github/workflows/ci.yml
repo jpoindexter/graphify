@@ -52,7 +52,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python-version: ["3.10", "3.12", "3.13", "3.14"]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
         include:
           - os: windows-latest
             python-version: "3.12"
@@ -104,7 +104,14 @@ jobs:
           -q -ra --tb=short --junitxml=windows-preflight.xml
 
       - name: Run tests
+        if: runner.os != 'Linux'
         run: uv run --frozen --no-sync pytest tests/ -q -ra --tb=short --junitxml=test-results.xml
+
+      - name: Run Linux tests
+        if: runner.os == 'Linux'
+        run: |
+          TMPDIR=/dev/shm uv run --frozen --no-sync pytest tests/ -q -ra --tb=short -n auto -m "not serial" --junitxml=test-results.xml
+          uv run --frozen --no-sync pytest tests/ -q -ra --tb=short -m serial --junitxml=serial-results.xml
 
       - name: Retain test outcomes and skip reasons
         if: always()
@@ -113,6 +120,7 @@ jobs:
           name: pytest-${{ matrix.os }}-python-${{ matrix.python-version }}
           path: |
             test-results.xml
+            serial-results.xml
             windows-preflight.xml
           if-no-files-found: warn
 
